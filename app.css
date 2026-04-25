@@ -1,0 +1,36 @@
+using MyApp.Models;
+
+namespace MyApp.Services
+{
+    public class ChartDataService
+    {
+        private List<ChartDataPoint> _dataPoints = new();
+
+        public event Action? Onchange;
+
+        public void AddDataPoint(ChartDataPoint point)
+        {
+            _dataPoints.Add(point);
+            NotifyDataChanged();
+        }
+
+        public List<ChartDataPoint> GetDataPoints()
+        {
+            return _dataPoints;
+        }
+
+        public void RemoveDataPoint(ChartDataPoint point)
+        {
+            _dataPoints.Remove(point);
+            NotifyDataChanged();
+        }
+
+        public void Clear()
+        {
+            _dataPoints.Clear();
+            NotifyDataChanged();
+        }
+
+        private void NotifyDataChanged() => Onchange?.Invoke();
+    }
+}

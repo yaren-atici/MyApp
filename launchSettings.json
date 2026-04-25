@@ -1,0 +1,108 @@
+@using MyApp.Models
+@inject Services.ChartDataService ChartService
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="card">
+    <div class="card-header">
+        <h3>ChartDisplay</h3>
+    </div>
+    <div class="card-body">
+        <div class="m-2">
+            <label>Type of chart</label>
+            <select value="@chartType" @onchange="OnChartTypeChanged" class="form-select" style="width:200px">
+                <option value="bar">bar</option>
+                <option value="line">line</option>
+                <option value="pie">pie</option>
+            </select>
+        </div>
+        <hr />
+        <div @oncontextmenu="ShowContextMenu" @oncontextmenu:preventDefault="true" style="position:relative">
+            <canvas id="myChart" width="400" height="200"></canvas>
+
+            @if (showContextMenu)
+            {
+                <div style="position:absolute; top:@(menuY)px; left:@(menuX)px; z-index:1000; background:#fff; border:1px solid #ccc; border-radius:4px; box-shadow:2px 2px 8px rgba(0,0,0,0.2); min-width:180px;">
+                    <div class="px-3 py-2 fw-bold border-bottom">Chart Color</div>
+                    <div class="p-2">
+                        <button class="btn btn-sm w-100 text-start mb-1" style="background:rgba(54,162,235,0.5)" @onclick='() => ApplyColor("rgba(54,162,235,0.5)","rgba(54,162,235,1)")'>Blue</button>
+                        <button class="btn btn-sm w-100 text-start mb-1" style="background:rgba(255,99,132,0.5)" @onclick='() => ApplyColor("rgba(255,99,132,0.5)","rgba(255,99,132,1)")'>Red</button>
+                        <button class="btn btn-sm w-100 text-start mb-1" style="background:rgba(75,192,192,0.5)" @onclick='() => ApplyColor("rgba(75,192,192,0.5)","rgba(75,192,192,1)")'>Green</button>
+                        <button class="btn btn-sm w-100 text-start mb-1" style="background:rgba(255,159,64,0.5)" @onclick='() => ApplyColor("rgba(255,159,64,0.5)","rgba(255,159,64,1)")'>Orange</button>
+                        <button class="btn btn-sm w-100 text-start mb-1" style="background:rgba(153,102,255,0.5);color:#fff" @onclick='() => ApplyColor("rgba(153,102,255,0.5)","rgba(153,102,255,1)")'>Purple</button>
+                    </div>
+                </div>
+            }
+        </div>
+        <button class="btn btn-danger m-2" @onclick="ClearData">Clear Data</button>
+    </div>
+</div>
+
+@if (showContextMenu)
+{
+    <div style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:999;" @onclick="HideContextMenu"></div>
+}
+
+@code {
+    string chartType = "bar";
+    bool showContextMenu = false;
+    double menuX = 0, menuY = 0;
+    string currentBg = "rgba(54,162,235,0.5)";
+    string currentBorder = "rgba(54,162,235,1)";
+
+    protected override void OnInitialized()
+    {
+        ChartService.Onchange += UpdateChart;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await RefreshChart();
+    }
+
+    async void OnChartTypeChanged(ChangeEventArgs e)
+    {
+        chartType = e.Value?.ToString() ?? "bar";
+        await RefreshChart();
+    }
+
+    async void UpdateChart() => await RefreshChart();
+
+    async Task RefreshChart()
+    {
+        var dataPoints = ChartService.GetDataPoints();
+        var labels = dataPoints.Select(dp => dp.Label).ToArray();
+        var values = dataPoints.Select(dp => dp.Value).ToArray();
+        await JS.InvokeVoidAsync("renderChart", "myChart", chartType, labels, values, currentBg, currentBorder);
+        StateHasChanged();
+    }
+
+    async void ClearData()
+    {
+        ChartService.Clear();
+        await RefreshChart();
+    }
+
+    void ShowContextMenu(MouseEventArgs e)
+    {
+        menuX = e.OffsetX;
+        menuY = e.OffsetY;
+        showContextMenu = true;
+    }
+
+    void HideContextMenu() => showContextMenu = false;
+
+    async Task ApplyColor(string bg, string border)
+    {
+        currentBg = bg;
+        currentBorder = border;
+        showContextMenu = false;
+        await RefreshChart();
+    }
+
+    public void Dispose()
+    {
+        ChartService.Onchange -= UpdateChart;
+    }
+}

@@ -1,0 +1,100 @@
+@page "/functionChart"
+@inject IJSRuntime JS
+
+<div class="container mt-3">
+    <div class="card">
+        <div class="card-header"><h3>Function-Based Chart</h3></div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-bold">Function</label>
+                    <select @bind="selectedFunction" class="form-select">
+                        <option value="linear">y = a * x</option>
+                        <option value="linear_b">y = a * x + b</option>
+                        <option value="sin">y = sin(x)</option>
+                        <option value="cos">y = cos(x)</option>
+                        <option value="log">y = log(x)</option>
+                        <option value="square">y = x²</option>
+                    </select>
+                </div>
+                @if (selectedFunction == "linear" || selectedFunction == "linear_b")
+                {
+                    <div class="col-md-2">
+                        <label class="form-label">a</label>
+                        <input type="number" @bind="paramA" class="form-control" step="0.5" />
+                    </div>
+                }
+                @if (selectedFunction == "linear_b")
+                {
+                    <div class="col-md-2">
+                        <label class="form-label">b</label>
+                        <input type="number" @bind="paramB" class="form-control" step="0.5" />
+                    </div>
+                }
+                <div class="col-md-2">
+                    <label class="form-label">X start</label>
+                    <input type="number" @bind="xStart" class="form-control" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">X end</label>
+                    <input type="number" @bind="xEnd" class="form-control" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Step</label>
+                    <input type="number" @bind="step" class="form-control" step="0.1" min="0.01" />
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary w-100" @onclick="GenerateChart">Generate</button>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <canvas id="functionChart" width="600" height="300"></canvas>
+        </div>
+    </div>
+</div>
+
+@code {
+    string selectedFunction = "sin";
+    double paramA = 1, paramB = 0;
+    double xStart = -10, xEnd = 10, step = 0.5;
+    string errorMessage = "";
+
+    async Task GenerateChart()
+    {
+        errorMessage = "";
+        if (step <= 0) { errorMessage = "Step must be greater than 0."; return; }
+        if (xStart >= xEnd) { errorMessage = "X start must be less than X end."; return; }
+
+        var labels = new List<string>();
+        var values = new List<double>();
+
+        for (double x = xStart; x <= xEnd; x += step)
+        {
+            double y = selectedFunction switch
+            {
+                "linear"   => paramA * x,
+                "linear_b" => paramA * x + paramB,
+                "sin"      => Math.Sin(x),
+                "cos"      => Math.Cos(x),
+                "log"      => x > 0 ? Math.Log(x) : double.NaN,
+                "square"   => x * x,
+                _          => 0
+            };
+
+            if (!double.IsNaN(y) && !double.IsInfinity(y))
+            {
+                labels.Add(Math.Round(x, 2).ToString());
+                values.Add(Math.Round(y, 4));
+            }
+        }
+
+        await JS.InvokeVoidAsync("renderChart", "functionChart", "line",
+            labels.ToArray(), values.ToArray(),
+            "rgba(75,192,192,0.2)", "rgba(75,192,192,1)");
+    }
+}

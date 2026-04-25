@@ -1,0 +1,128 @@
+@page "/apiChart"
+@using System.Net.Http.Json
+@using System.Text.Json.Serialization
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<div class="container mt-3">
+    <div class="card">
+        <div class="card-header">
+            <h3>Weather API Chart</h3>
+            <small class="text-muted">Data from Open-Meteo (free, no API key)</small>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-bold">City</label>
+                    <select @bind="selectedCity" class="form-select">
+                        <option value="gdansk">Gdańsk</option>
+                        <option value="warsaw">Warsaw</option>
+                        <option value="london">London</option>
+                        <option value="berlin">Berlin</option>
+                        <option value="paris">Paris</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold">Variable</label>
+                    <select @bind="selectedVar" class="form-select">
+                        <option value="temperature_2m_max">Max Temperature (°C)</option>
+                        <option value="temperature_2m_min">Min Temperature (°C)</option>
+                        <option value="precipitation_sum">Precipitation (mm)</option>
+                        <option value="wind_speed_10m_max">Max Wind Speed (km/h)</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary w-100" @onclick="FetchAndDraw" disabled="@isLoading">
+                        @(isLoading ? "Loading..." : "Fetch Data")
+                    </button>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            @if (tableData.Any())
+            {
+                <div class="mb-3" style="max-height:200px; overflow-y:auto;">
+                    <table class="table table-sm table-striped">
+                        <thead><tr><th>Date</th><th>Value</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in tableData)
+                            {
+                                <tr><td>@row.Item1</td><td>@row.Item2</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <canvas id="apiChart" width="600" height="300"></canvas>
+        </div>
+    </div>
+</div>
+
+@code {
+    string selectedCity = "gdansk";
+    string selectedVar = "temperature_2m_max";
+    bool isLoading = false;
+    string errorMessage = "";
+    List<(string, string)> tableData = new();
+
+    record CityCoords(double lat, double lon);
+    Dictionary<string, CityCoords> cities = new()
+    {
+        ["gdansk"] = new(54.37, 18.61),
+        ["warsaw"] = new(52.23, 21.01),
+        ["london"] = new(51.51, -0.13),
+        ["berlin"] = new(52.52, 13.41),
+        ["paris"]  = new(48.85, 2.35),
+    };
+
+    async Task FetchAndDraw()
+    {
+        isLoading = true;
+        errorMessage = "";
+        tableData = new();
+        StateHasChanged();
+
+        try
+        {
+            var city = cities[selectedCity];
+            var endDate = DateTime.Today.ToString("yyyy-MM-dd");
+            var startDate = DateTime.Today.AddDays(-14).ToString("yyyy-MM-dd");
+            var url = $"https://api.open-meteo.com/v1/forecast?latitude={city.lat.ToString(System.Globalization.CultureInfo.InvariantCulture)}&longitude={city.lon.ToString(System.Globalization.CultureInfo.InvariantCulture)}&daily={selectedVar}&start_date={startDate}&end_date={endDate}&timezone=auto";
+
+            var json = await Http.GetStringAsync(url);
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            var daily = doc.RootElement.GetProperty("daily");
+            var times = daily.GetProperty("time").EnumerateArray().Select(x => x.GetString() ?? "").ToList();
+            var values = daily.GetProperty(selectedVar).EnumerateArray()
+                .Select(x => x.ValueKind == System.Text.Json.JsonValueKind.Null ? (double?)null : x.GetDouble())
+                .ToList();
+
+            tableData = times.Zip(values, (t, v) => (t, v?.ToString("F1") ?? "N/A")).ToList();
+
+            var validDates = new List<string>();
+            var validValues = new List<double>();
+            foreach (var (t, v) in times.Zip(values))
+            {
+                if (v.HasValue) { validDates.Add(t); validValues.Add(v.Value); }
+            }
+
+            await JS.InvokeVoidAsync("renderChart", "apiChart", "bar",
+                validDates.ToArray(), validValues.ToArray(),
+                "rgba(54,162,235,0.6)", "rgba(54,162,235,1)");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+}
